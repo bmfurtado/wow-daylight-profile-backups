@@ -1,0 +1,15 @@
+package-as: DaylightProfileBackups
+
+ignore:
+  - .github
+  - .gitignore
+  - .pkgmeta
+  - AGENTS.md
+  - README.md
+  - RELEASE_NOTES.md
+  - tests
+  - tools
+
+manual-changelog:
+  filename: RELEASE_NOTES.md
+  markup-type: markdown

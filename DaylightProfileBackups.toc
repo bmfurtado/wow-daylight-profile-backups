@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Profile Backups (DaylightUI Plugin)
+## Notes: Keeps a history of your Daylight UI profiles, so a bad import or a setting you can't find again can be undone.
+## Author: Bruno Furtado
+## Version: @project-version@
+## Dependencies: DaylightUI
+## Category: DaylightUI Plugins
+## Group: DaylightProfileBackups
+## IconTexture: Interface\AddOns\DaylightProfileBackups\icon.png
+## X-Curse-Project-ID: 1873851
+## SavedVariables: DaylightProfileBackupsDB
+
+Store.lua
+Capture.lua
+Options.lua
+Guide.lua

@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Tests and a test package, from the org's shared workflow:
+# https://github.com/geekoo-wow/.github
+# Only the store's tests run here. tests/integration.lua needs a DaylightUI
+# checkout with its test setup done (README, Tests).
+jobs:
+  ci:
+    uses: geekoo-wow/.github/.github/workflows/addon-ci.yml@v1
+    with:
+      addon-name: DaylightProfileBackups
+      test-command: lua5.1 tests/run.lua

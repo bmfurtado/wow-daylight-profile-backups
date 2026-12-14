@@ -1,0 +1,17 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# Release notes, packaging and publishing live in the org's shared workflow:
+# https://github.com/geekoo-wow/.github
+jobs:
+  release:
+    uses: geekoo-wow/.github/.github/workflows/addon-release.yml@v1
+    permissions:
+      contents: write
+    with:
+      addon-name: Daylight Profile Backups   # heading of the release notes
+    secrets: inherit
