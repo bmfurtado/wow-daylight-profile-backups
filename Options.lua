@@ -116,8 +116,10 @@ local function act(line, index)
         -- A profile's actions, in a menu under its button. Restoring over a
         -- profile asks for a second click on its row, as Daylight UI's own
         -- menus do for a delete (the menu's `confirm`).
-        local gone = type(DUI.DB) == "table" and type(DUI.DB.Root) == "function"
-            and type((DUI.DB.Root().profileData or {})[name]) ~= "table"
+        local gone = true
+        for _, saved in ipairs((API.Profiles())) do
+            if saved == name then gone = false end
+        end
         local keys = { "restore", "new", "copy" }
         local values = {
             restore = gone and ("Bring " .. name .. " back") or ("Restore over " .. name),
@@ -248,10 +250,7 @@ local function update(row)
     ink(ui.status, "LABEL")
     ink(ui.empty, "TEXT")
     ink(ui.foot, "LABEL")
-    if not Backups.Working() then
-        ui.status:SetText("Daylight UI changed: no new backups are taken.")
-        ink(ui.status, "WARN")
-    elseif Store.sv.lastCheck then
+    if Store.sv.lastCheck then
         ui.status:SetText("Last backup " .. Backups.Ago(Store.sv.lastCheck) .. ". Click a backup to open it.")
     else
         ui.status:SetText("")
@@ -345,8 +344,7 @@ DUI:RegisterModule(MODULE, {
 me.RegisterCommand("backup", function(rest)
     rest = strtrim(rest or "")
     if rest == "open" then
-        local P = DUI.OptionsPanel
-        if type(P) == "table" and type(P.Show) == "function" then P.Show(PAGE) end
+        API.OpenOptions(PAGE)
         return
     end
     if rest == "guide" then

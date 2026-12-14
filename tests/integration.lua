@@ -4,8 +4,9 @@
 --
 --   DPB_DIR=<this addon's folder> luajit <this addon's folder>/tests/integration.lua
 --
--- This is the check to rerun after a Daylight UI update, since Capture.lua
--- uses its unpromised internals.
+-- The plugin itself uses only Daylight UI's promised API (1.29, "Profiles");
+-- these tests set profiles up and look at the result through Daylight UI's
+-- own tables, so they need a checkout that has that API.
 
 package.path = "./?.lua;./tests/?.lua;" .. package.path
 
@@ -227,6 +228,50 @@ T.test("backups: a deleted profile stays in the backup taken before, and can be 
     T.isnil(B.Take("auto").profiles.Spare, "and not in the next one")
     T.truthy(B.Restore("Spare", before))
     T.eq(DUI.DB.Fill(DUI.DB.Root().profileData.Spare).general.borderPx, 5)
+    errorsFree()
+end)
+
+T.test("backups: a changed profile's line names the parts as Daylight UI does", function()
+    local DUI, B, Store = load()
+    local name = DUI.DB.ActiveName()
+    B.Take("auto")
+    DUI:Set("general", "borderPx", 3)
+    DUI:Set("UnitFrames", "swing.height", 30)
+    stub.SetTime(T0 + 2 * H)
+    local entry = B.Take("auto").profiles[name]
+    T.eq(table.concat(entry.changed, ","), "general,UnitFrames", "kept by key")
+    local label = DUI.L[DUI:GetModule("UnitFrames").label]
+    local both = { "Appearance", label }
+    table.sort(both)
+    T.eq(B.ChangedText(entry.changed), table.concat(both, ", "))
+    T.eq(B.ChangedText(nil, true), "No changes")
+    T.eq(B.ChangedText(nil), "First backup")
+    errorsFree()
+end)
+
+T.test("backups: the setup guide's changes and another plugin's restore are backed up too", function()
+    local DUI, B, Store = load()
+    local P = DUI.Profiles
+    local name = DUI.DB.ActiveName()
+    P.Replace(name, P.Build(nil), "setup")
+    T.eq(Store.Newest().why, "setup")
+    T.eq(B.WhyText(Store.Newest()), "Before the setup guide changed " .. name)
+    stub.SetTime(T0 + 60)
+    local text = DUI.API.ExportProfile(name)
+    T.eq(DUI.API.For("SomeoneElse").RestoreProfile(name, text), true)
+    T.eq(Store.Newest().why, "restore")
+    T.eq(#Store.Backups(), 2)
+    Store.Settings().safety = false
+    stub.SetTime(T0 + 120)
+    T.eq(DUI.API.For("SomeoneElse").RestoreProfile(name, text), true)
+    T.eq(#Store.Backups(), 2, "with the switch off only this plugin's own restores are")
+    T.truthy(B.Restore(name, Store.Newest()))
+    T.eq(#Store.Backups(), 3)
+    stub.SetTime(T0 + 180)
+    P.Replace(name, P.Build(nil), "something new")
+    Store.Settings().safety = true
+    P.Replace(name, P.Build(nil), "something new")
+    T.eq(Store.Newest().why, "change", "a reason without words of its own is a change")
     errorsFree()
 end)
 

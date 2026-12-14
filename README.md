@@ -57,11 +57,11 @@ with its own saved data, that runs on top of Daylight UI. It holds none of Dayli
   active layout). Restore while on that profile, or restore as a new profile.
 - **Switching profile takes a reload**, so restoring over the profile in use ends with Daylight UI's
   reload question.
-- **It uses Daylight UI's internals.** `API.md` promises no export or import calls, so
-  `Capture.lua` calls `DaylightUI.Profiles`, `DaylightUI.DB` and `DaylightUI.EditMode` directly (the
-  list is at the top of that file). They can change in any Daylight UI update. Every piece is
-  checked before use: if one is gone the plugin says so once in chat and stops taking backups, and
-  the ones you have can still be copied out as text.
+- **It needs Daylight UI's plugin API 1.29.** Everything it asks of Daylight UI goes through the
+  profile calls that version promises to plugins (`API.Profiles`, `API.ExportProfile`,
+  `API.ProfileChanges`, `me.RestoreProfile`, `me.AddProfile` and the `ProfileChanging` and
+  `ProfileRenamed` events; the list is at the top of `Capture.lua`). On an older Daylight UI the
+  plugin stays off and Daylight UI's Plugins page says which version it needs.
 
 ## Install
 
@@ -100,15 +100,16 @@ luajit tests/run.lua
 runs the store's tests (comparing, recording, pruning) with nothing else installed.
 
 `tests/integration.lua` loads the whole plugin into Daylight UI's own headless test harness and
-backs up, imports, deletes, renames and restores real profiles. It needs a DaylightUI checkout with
-its test setup done (`py tools/fetch_blizzard.py`, see its `CONTRIBUTING.md`). From that checkout's
+backs up, imports, deletes, renames and restores real profiles. It needs a DaylightUI checkout that
+has API 1.29, with its test setup done (`py tools/fetch_blizzard.py`, see its `CONTRIBUTING.md`). From that checkout's
 root:
 
 ```
 DPB_DIR=<this folder> luajit <this folder>/tests/integration.lua
 ```
 
-Run it after each Daylight UI update: it is what tells you an internal this plugin leans on moved.
+The plugin itself only calls the promised API; the tests set profiles up and check the result in
+Daylight UI's own tables, so rerun them after a Daylight UI update.
 
 ## License notes
 

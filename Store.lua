@@ -8,6 +8,8 @@
 --   backups   the backups, oldest first
 --   texts     [id] = a "!DUI1_" export string: one state one profile was in
 --   next      the next text id
+--   labels    [part] = what Daylight UI calls a part of a profile ("general"
+--             is "Appearance", a module's name its label)
 --   lastCheck when the profiles were last backed up
 --
 -- A backup is every saved profile at one moment:
@@ -23,7 +25,9 @@
 --   text     the id of its export in `texts`
 --   same     true when the profile hadn't changed since the backup before:
 --            it points at the same export
---   changed  otherwise, the parts that differed (nil: its first backup)
+--   changed  otherwise, the parts that differed, as Daylight UI keys them
+--            ("general", "positions", "layout", a module's name; nil: its
+--            first backup)
 --
 -- The history is sparse: an export is stored only when a profile differs
 -- from its last backup, and dropped once no backup points at it.
@@ -54,11 +58,6 @@ Store.DEFAULTS = {
     weekly = 13,    -- weeks kept at one a week
     monthly = 0,    -- months kept at one a month (0 = off)
 }
-
--- Top-level keys of an export that say where it was made, not what it holds.
--- A profile whose only difference is the screen it was looked at on is the
--- same profile.
-Store.IGNORED = { screen = true, full = true }
 
 -- Data from formats 1 and 2 (a history per profile; each version carrying its
 -- own text, or pointing at one of the history's blobs) as backups: versions
@@ -104,6 +103,7 @@ function Store.Init(sv)
     end
     if type(sv.backups) ~= "table" then sv.backups = {} end
     if type(sv.texts) ~= "table" then sv.texts = {} end
+    if type(sv.labels) ~= "table" then sv.labels = {} end
     sv.next = math.max(tonumber(sv.next) or 1, 1)
     for id in pairs(sv.texts) do
         if type(id) == "number" and id >= sv.next then sv.next = id + 1 end
@@ -175,48 +175,17 @@ function Store.Step(policy)
     return policy[1] and policy[1].every or Store.HOUR
 end
 
--- Comparing
+-- What the parts of a profile are called
 
-local function equal(a, b)
-    if a == b then return true end
-    if type(a) ~= "table" or type(b) ~= "table" then return false end
-    for k, v in pairs(a) do
-        if not equal(v, b[k]) then return false end
-    end
-    for k in pairs(b) do
-        if a[k] == nil then return false end
-    end
-    return true
-end
-Store.Equal = equal
+-- Until Daylight UI has named a part in this account's data.
+Store.LABELS = { general = "Appearance", positions = "Frame positions", layout = "Edit Mode layout" }
 
--- The parts of a profile that differ between two exports, as a sorted list
--- of keys: "general", "positions", "layout", or a module's name. Empty when
--- they hold the same profile.
-function Store.Changed(a, b)
-    local out, seen = {}, {}
-    local function add(k)
-        if not seen[k] then seen[k] = true; out[#out + 1] = k end
-    end
-    for _, k in ipairs({ "general", "positions", "layout" }) do
-        if not equal(a[k], b[k]) then add(k) end
-    end
-    local am, bm = type(a.modules) == "table" and a.modules or {}, type(b.modules) == "table" and b.modules or {}
-    for k, v in pairs(am) do
-        if not equal(v, bm[k]) then add(k) end
-    end
-    for k in pairs(bm) do
-        if am[k] == nil then add(k) end
-    end
-    -- Anything else an export may carry one day.
-    for k, v in pairs(a) do
-        if k ~= "modules" and not Store.IGNORED[k] and not equal(v, b[k]) then add(k) end
-    end
-    for k in pairs(b) do
-        if k ~= "modules" and not Store.IGNORED[k] and a[k] == nil then add(k) end
-    end
-    table.sort(out)
-    return out
+-- A part's name for the player. With `label`, remembers it: Daylight UI
+-- gives one with every compare, and a backup may outlive the module it names.
+function Store.Label(key, label)
+    local labels = Store.sv.labels
+    if type(label) == "string" and label ~= "" then labels[key] = label end
+    return labels[key] or Store.LABELS[key] or tostring(key)
 end
 
 -- Pruning
@@ -291,10 +260,11 @@ function Store.Early(why, time)
 end
 
 -- Adds a backup of the profiles in items, each
---   { name, text = its export string, now = that export as a table,
---     prev = the export of its last backup as a table (nil: none, or unreadable) }.
--- A profile equal to its last backup points at that export; another has its
--- own stored. Returns the backup, or nil when there's nothing to back up or
+--   { name, text = its export string,
+--     changed = the parts that differ from its last backup's export (nil:
+--     it has none, or the two couldn't be compared) }.
+-- A profile with nothing changed points at its last backup's export; another
+-- has its own stored. Returns the backup, or nil when there's nothing to back up or
 -- it's an automatic one come too early.
 function Store.Record(why, time, items, note, about)
     local sv = Store.sv
@@ -302,8 +272,7 @@ function Store.Record(why, time, items, note, about)
     local backup = { t = time, why = why, note = note, about = about, profiles = {} }
     for _, item in ipairs(items) do
         local head = Store.Head(item.name)
-        local changed
-        if head and item.prev then changed = Store.Changed(item.prev, item.now) end
+        local changed = head and item.changed or nil
         if changed and #changed == 0 then
             backup.profiles[item.name] = { text = head.text, same = true }
         else

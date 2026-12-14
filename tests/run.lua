@@ -35,29 +35,28 @@ end
 
 local NOW = 23148 * D + 12 * H -- noon UTC; days and weeks are counted from 0
 
-test("equal: tables compare by content, both ways", function()
-    eq(Store.Equal({ a = 1, b = { c = 2 } }, { a = 1, b = { c = 2 } }), true)
-    eq(Store.Equal({ a = 1 }, { a = 1, b = 2 }), false, "extra key on the right")
-    eq(Store.Equal({ a = 1, b = 2 }, { a = 1 }), false, "extra key on the left")
-    eq(Store.Equal({ a = { 1 } }, { a = { 2 } }), false)
-end)
-
-test("changed: names the parts that differ and ignores the screen", function()
-    local a, b = profile(1), profile(1)
-    b.screen = { 2560, 1440 }
-    b.full = { 3440, 1440 }
-    eq(#Store.Changed(a, b), 0, "screen only")
-    b.general.borderPx = 2
-    b.modules.UnitFrames.width = 210
-    b.modules.Bags = { columns = 12 }
-    b.layout = "layout-b"
-    eq(table.concat(Store.Changed(a, b), ","), "Bags,UnitFrames,general,layout")
-    b.positions.player.ax = 11
-    eq(table.concat(Store.Changed(a, b), ","), "Bags,UnitFrames,general,layout,positions")
-end)
+-- The parts two exports differ in, as Daylight UI's API.ProfileChanges
+-- would key them (the game isn't here to ask).
+local function equal(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for k, v in pairs(a) do if not equal(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+local function changes(a, b)
+    local out = {}
+    for _, k in ipairs({ "general", "positions", "layout" }) do
+        if not equal(a[k], b[k]) then out[#out + 1] = k end
+    end
+    for k, v in pairs(a.modules) do if not equal(v, b.modules[k]) then out[#out + 1] = k end end
+    for k in pairs(b.modules) do if a.modules[k] == nil then out[#out + 1] = k end end
+    table.sort(out)
+    return out
+end
 
 -- One profile's item for Store.Record.
-local function item(name, text, now, prev) return { name = name, text = text, now = now, prev = prev } end
+local function item(name, text, now, prev) return { name = name, text = text, changed = prev and changes(prev, now) or nil } end
 
 test("record: a backup holds every profile; the first stores each export", function()
     local b = Store.Record("auto", NOW, { item("Main", "m1", profile(1)), item("Alt", "a1", profile(5)) })
@@ -67,6 +66,17 @@ test("record: a backup holds every profile; the first stores each export", funct
     local all, changed, first = Store.Counts(b)
     eq(all, 2); eq(changed, 0); eq(first, 2)
     eq(table.concat(Store.Names(b), ","), "Alt,Main")
+end)
+
+test("labels: a part is called what Daylight UI last called it, a module gone since included", function()
+    eq(Store.Label("general"), "Appearance", "known before Daylight UI has said")
+    eq(Store.Label("Bags"), "Bags", "a module not named yet goes by its key")
+    eq(Store.Label("Bags", "Bags & bank"), "Bags & bank")
+    eq(Store.Label("Bags"), "Bags & bank", "remembered")
+    eq(Store.Label("Bags", ""), "Bags & bank", "an empty name changes nothing")
+    local sv = Store.sv
+    Store.Init(sv)
+    eq(Store.Label("Bags"), "Bags & bank", "and kept with the saved data")
 end)
 
 test("record: an unchanged profile points at the export it already has", function()
